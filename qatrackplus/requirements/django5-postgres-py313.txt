@@ -1,0 +1,46 @@
+# Django 5+ за Python 3.13
+Django>=5.0,<6.0
+pytz
+python-dateutil
+
+# PostgreSQL
+psycopg2-binary>=2.9.10
+# или psycopg[binary]>=3.2  # За най-новата версия
+
+# Django extensions
+django-mptt
+django-extensions
+djangorestframework>=3.15
+django-filter
+django-cors-headers
+
+# Admin enhancements  
+django-admin-views
+django-dynamic-raw-id
+
+# Forms & Fields
+django-crispy-forms
+crispy-bootstrap5  # За Django 5
+django-recurrence
+django-formtools
+
+# Files & Images
+Pillow>=10.0.0
+reportlab
+
+# Utilities
+python-decouple
+celery>=5.3
+redis
+django-redis
+
+# За QATrack специфични неща
+pydicom  # За medical imaging
+numpy>=2.0.0  # Python 3.13 compatible
+scipy>=1.14.0
+pandas>=2.2.0
+matplotlib>=3.9.0
+
+# Други
+requests
+beautifulsoup4

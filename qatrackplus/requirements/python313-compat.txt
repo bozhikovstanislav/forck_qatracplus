@@ -1,0 +1,49 @@
+# Core Django
+Django==4.2.16  # LTS версия
+pytz
+python-dateutil
+
+# Database
+psycopg2-binary
+mysqlclient
+
+# REST API
+djangorestframework
+django-filter
+django-cors-headers
+
+# Admin improvements
+django-mptt
+django-dynamic-raw-id
+django-admin-views
+
+# Forms & Fields
+django-crispy-forms
+django-recurrence
+django-formtools
+
+# Files & Images
+Pillow>=10.0.0
+reportlab
+pydicom
+
+# Utilities
+python-decouple
+celery
+redis
+django-extensions
+
+# Testing (optional)
+pytest
+pytest-django
+coverage
+
+# Numpy и scipy - използвайте най-новите версии
+numpy>=2.0.0  # 2.0+ поддържа Python 3.13
+scipy>=1.14.0
+pandas>=2.2.0
+matplotlib>=3.9.0
+
+# Други
+requests
+beautifulsoup4

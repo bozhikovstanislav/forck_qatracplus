@@ -1,0 +1,171 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static %}
+
+{% block coltype %}colMS{% endblock %}
+
+{% block bodyclass %}dashboard{% endblock %}
+
+{% block breadcrumbs %}{% endblock %}
+
+{% block meta %}
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+{% endblock %}
+
+{% block extrastyle %}
+    {{ block.super }}
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+{#    <link rel="stylesheet" href="{% static 'admin/css/custom.css' %}">#}
+    <style>
+ body, body.theme-default, body.dark-mode, body.theme-dark {
+     background: #f2f6fc !important;
+ }
+        .admin-app-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+            gap: 1rem;
+            margin-top: 2rem;
+        }
+        .admin-app-card {
+            background: #fff;
+            border-radius: 1rem;
+            box-shadow: 0 3px 12px rgba(0,0,0,0.04);
+            padding: 1.25rem;
+            transition: box-shadow .2s;
+            min-width: 0;
+        }
+        .admin-app-card:hover {
+            box-shadow: 0 6px 24px rgba(0,0,0,0.08);
+        }
+        .admin-app-card h2 {
+            font-size: 1.1rem;
+            margin-bottom: 1rem;
+        }
+        .admin-models-list {
+            list-style: none;
+            padding-left: 0;
+        }
+        .admin-models-list li {
+            margin-bottom: 0.5rem;
+        }
+        .admin-models-list a {
+            text-decoration: none;
+            color: #1366d6;
+        }
+        .admin-models-list a:hover {
+            text-decoration: underline;
+        }
+        @media (max-width: 600px) {
+            .admin-app-card {
+                padding: 0.7rem;
+            }
+            .admin-app-grid {
+                grid-template-columns: 1fr;
+                gap: 0.6rem;
+            }
+            h1 {
+                font-size: 1.2rem;
+            }
+        }
+        .dashboard-flex-container {
+            display: flex;
+            flex-direction: row;
+            align-items: flex-start;
+            gap: 32px;
+            width: 100%;
+        }
+
+.dashboard-sidebar {
+    min-width: 320px;
+    max-width: 440px;
+    flex: 0 0 340px;
+}
+
+.dashboard-main {
+    flex: 1 1 800px;
+    width: 100%;
+}
+.admin-app-card {
+    background: #e9f3fb;
+    border-radius: 12px;
+    box-shadow: 0 1px 4px rgba(44,62,80,0.08);
+    padding: 2rem;
+    margin-bottom: 2rem;
+}
+    </style>
+{% endblock %}
+{% block content %}
+<div class="dashboard-flex-container">
+    <aside class="dashboard-sidebar">
+<div class="admin-app-card">
+    <div id="content-related">
+    <div class="module" id="recent-actions-module">
+        <h2>{% trans 'Recent Actions' %}</h2>
+        <h3>{% trans 'MyAction' %}</h3>
+            {% load log %}
+            {% get_admin_log 10 as admin_log for_user user %}
+            {% if not admin_log %}
+            <p>{% trans 'None available' %}</p>
+            {% else %}
+            <ul class="actionlist">
+            {% for entry in admin_log %}
+            <li class="{% if entry.is_addition %}addlink{% endif %}{% if entry.is_change %}changelink{% endif %}{% if entry.is_deletion %}deletelink{% endif %}">
+                {% if entry.is_deletion or not entry.get_admin_url %}
+                    {{ entry.object_repr }}
+                {% else %}
+                    <a href="{{ entry.get_admin_url }}">{{ entry.object_repr }}</a>
+                {% endif %}
+                <br/>
+                {% if entry.content_type %}
+                    <span class="mini quiet">{% filter capfirst %}{% trans entry.content_type.name %}{% endfilter %}</span>
+                {% else %}
+                    <span class="mini quiet">{% trans 'Unknown content' %}</span>
+                {% endif %}
+            </li>
+            {% endfor %}
+            </ul>
+            {% endif %}
+    </div>
+</div>
+</div>
+
+    </aside>
+    <main class="dashboard-main">
+    <div class="container">
+        <h1 class="mb-4">{% trans "Admin dashboard" %}</h1>
+        {% if app_list %}
+        <div class="admin-app-grid">
+            {% for app in app_list %}
+            <div class="admin-app-card">
+                <h2>
+                    <a href="{{ app.app_url }}">
+                        {% if app.name == 'Sites' %}Websites{% else %}{{ app.name }}{% endif %}
+                    </a>
+                </h2>
+                <ul class="admin-models-list">
+                    {% for model in app.models %}
+                    <li>
+                        {% if model.admin_url %}
+                            <a href="{{ model.admin_url }}">{{ model.name }}</a>
+                            {% if model.add_url %}
+                                <a href="{{ model.add_url }}" title="{% trans 'Add' %}" class="btn btn-sm btn-outline-primary ms-2">+</a>
+                            {% endif %}
+                        {% else %}
+                            {{ model.name }}
+                        {% endif %}
+                    </li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+            <p>{% trans "You don't have permission to edit anything." %}</p>
+        {% endif %}
+    </div>
+    </main>
+</div>
+{% endblock %}
+
+
+
+

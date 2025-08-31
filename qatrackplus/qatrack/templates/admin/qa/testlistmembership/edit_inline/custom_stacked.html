@@ -1,0 +1,460 @@
+{% load i18n static admin_modify %}
+<style>
+/* Основен grid layout за inlines */
+.inline-group > fieldset {
+    background: none !important;
+    border: none !important;
+    padding: 0;
+}
+
+.inline-group {
+    margin-top: 2rem;
+    margin-bottom: 2rem;
+}
+.inline-group .add-row {
+    margin-left: 1rem;
+    margin-bottom: 1rem;
+}
+
+.inline-group .django-card-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2.2rem 2.2rem;
+    justify-content: flex-start;
+}
+
+.inline-related.stacked-form {
+    background: #fff;
+    border-radius: 18px;
+    box-shadow: 0 2px 14px 0 rgba(50,60,150,0.07), 0 0.5px 1.5px rgba(0,0,0,0.02);
+    border: 1px solid #f2f2f2;
+    padding: 1.2rem 1.3rem 1rem 1.3rem;
+    min-width: 330px;
+    max-width: 370px;
+    width: 100%;
+    margin-bottom: 0.6rem;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    transition: box-shadow 0.17s;
+}
+.inline-related.stacked-form:hover {
+    box-shadow: 0 4px 24px 0 rgba(70,60,190,0.13), 0 1px 2px rgba(0,0,0,0.05);
+    border-color: #dbeafe;
+}
+
+.inline-related.stacked-form h3 {
+    display: flex;
+    align-items: center;
+    font-size: 1.19em;
+    font-weight: 600;
+    color: #1677ef;
+    margin-bottom: 0.7em;
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    transition: color 0.15s;
+}
+.inline-related.stacked-form h3 .collapse-indicator {
+    margin-left: auto;
+    font-size: 1.18em;
+    color: #79a8ec;
+    font-weight: 700;
+    transition: transform 0.15s;
+}
+.inline-related.stacked-form.collapsed .stacked-content {
+    display: none;
+}
+.inline-related.stacked-form .stacked-content {
+    margin: 0;
+    padding: 0;
+}
+
+.inline-related.stacked-form .form-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+    margin-bottom: .15em;
+    flex-wrap: wrap;
+}
+.inline-related.stacked-form .form-row.delete-row {
+    margin-top: .6em;
+}
+.inline-related.stacked-form .field-box {
+    margin-left: .4em;
+    flex: 1 1 80%;
+}
+.inline-related.stacked-form label {
+    margin-bottom: 0;
+    margin-right: .15em;
+    font-weight: 500;
+    color: #3357a1;
+    font-size: 0.99em;
+}
+.inline-related.stacked-form input[type=text],
+.inline-related.stacked-form input[type=number],
+.inline-related.stacked-form input[type=email] {
+    padding: 0.2em 0.7em;
+    border-radius: 6px;
+    border: 1px solid #cfd8e3;
+    font-size: 1em;
+    background: #f7fafc;
+}
+.inline-related.stacked-form input[type=checkbox] {
+    accent-color: #1677ef;
+}
+
+.inline-related.stacked-form .help {
+    margin-left: .6em;
+    color: #888;
+    font-size: .93em;
+}
+
+.inline-related.stacked-form .errorlist {
+    margin: 0.3em 0 0 .6em;
+    padding: 0;
+    color: #b31313;
+    font-size: .95em;
+    list-style: disc;
+}
+.inline-related.stacked-form .readonly {
+    background: #f1f3fa;
+    border-radius: 5px;
+    padding: 0.22em 0.8em;
+    font-size: 1em;
+    color: #222;
+}
+
+.inline-related.stacked-form .collapse-toggle:before {
+    content: "📁";
+    font-size: 1.15em;
+    margin-right: .44em;
+    vertical-align: middle;
+    opacity: 0.92;
+}
+.inline-related.stacked-form .collapse-toggle {
+    cursor: pointer;
+    user-select: none;
+}
+
+.inline-related.stacked-form .collapse-toggle:hover {
+    color: #1d3575;
+}
+
+.inline-related.stacked-form .card-actions {
+    display: flex;
+    gap: 1em;
+    margin: .2em 0 .7em 0;
+}
+.inline-related.stacked-form .card-actions .icon {
+    font-size: 1.2em;
+    color: #1677ef;
+    cursor: pointer;
+    margin-right: .12em;
+    transition: color 0.14s;
+}
+.inline-related.stacked-form .card-actions .icon:hover {
+    color: #0b3163;
+}
+{#.inline-related.stacked-form .collapse-toggle:before {#}
+{#    content: "";#}
+{#    display: inline-block;#}
+{#    width: 1.6em;#}
+{#    height: 1.6em;#}
+{#    margin-right: 0.4em;#}
+{#    vertical-align: middle;#}
+{#    background-image: url('data:image/svg+xml;utf8,<svg fill="orange" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="30" stroke="black" stroke-width="4" fill="yellow"/><path d="M32 35 a6 6 0 1 1 0.01 0z" fill="black"/><path d="M32 32 L50 16 A26 26 0 0 1 32 6z" fill="black"/><path d="M32 32 L14 16 A26 26 0 0 0 32 6z" fill="black"/><path d="M32 32 L6 50 A26 26 0 0 0 14 16z" fill="black"/><path d="M32 32 L58 50 A26 26 0 0 1 50 16z" fill="black"/></svg>');#}
+{#    background-size: contain;#}
+{#    background-repeat: no-repeat;#}
+{#    content: "";#}
+{
+#}#}
+.inline-related.stacked-form .collapse-toggle:before {
+    content: "☢️"; /* unicode радиоактивност */
+    font-size: 1.45em;
+    margin-right: .45em;
+    vertical-align: middle;
+    opacity: 0.98;
+}
+
+.inline-related.stacked-form {
+    font-size: 1.17em; /* основен размер */
+}
+
+.inline-related.stacked-form h3,
+.inline-related.stacked-form .collapse-toggle {
+    font-size: 1.28em; /* заглавие */
+}
+
+.inline-related.stacked-form label,
+.inline-related.stacked-form .help,
+.inline-related.stacked-form .readonly,
+.inline-related.stacked-form input,
+.inline-related.stacked-form .form-row,
+.inline-related.stacked-form .field-box {
+    font-size: 1.11em; /* всички елементи */
+}
+
+/* Responsive за мобилно */
+@media (max-width: 980px) {
+    .inline-group .django-card-grid {
+        flex-direction: column;
+        gap: 1.1rem;
+    }
+
+    .inline-related.stacked-form {
+        min-width: 95vw;
+        max-width: 99vw;
+    }
+}
+
+}
+</style>
+
+<div class="inline-group" id="{{ inline_admin_formset.formset.prefix }}-group">
+    <fieldset class="module aligned {{ inline_admin_formset.classes }}">
+        <h2>
+            {{ inline_admin_formset.opts.verbose_name_plural|capfirst }}
+        </h2>
+        {{ inline_admin_formset.formset.management_form }}
+        {{ inline_admin_formset.formset.non_form_errors }}
+
+        {% for inline_admin_form in inline_admin_formset %}
+            <div class="inline-related{% if forloop.last %} empty-form{% endif %} {% if inline_admin_form.original or inline_admin_form.show_url %}has_original{% endif %} {{ inline_admin_formset.formset.prefix }}-form stacked-form">
+                <h3 class="collapse-toggle">
+                    {% if inline_admin_form.original %}
+                        {{ inline_admin_form.original }}
+                    {% else %}
+                        #{{ forloop.counter }} - Нов {{ inline_admin_formset.opts.verbose_name }}
+                    {% endif %}
+                    <span class="collapse-indicator">▼</span>
+                </h3>
+
+                <div class="stacked-content">
+                    {% for fieldset in inline_admin_form %}
+                        <fieldset class="module aligned">
+                            {% if fieldset.name %}
+                                <h4>{{ fieldset.name }}</h4>
+                            {% endif %}
+                            {% if fieldset.description %}
+                                <div class="description">{{ fieldset.description }}</div>
+                            {% endif %}
+                            {% for line in fieldset %}
+                                <div class="form-row{% if line.fields|length == 1 %} field-{{ line.fields.0.field.name }}{% endif %}">
+                                  {% for field in line %}
+                            {% if field.label != "Order" and field.field.name != "order" %}
+                            <div{% if not line.fields|length == 1 %} class="field-box"{% endif %}>
+                                {% if field.is_checkbox %}
+                                    {{ field.field }}{{ field.label_tag }}
+                                {% else %}
+                                {{ field.label_tag }}
+                                {% if field.is_readonly %}
+                                <div class="readonly">{{ field.contents }}</div>
+                                    {% else %}
+                                    {{ field.field }}
+                                    {% endif %}
+                                {% endif %}
+                            {% if field.field.help_text %}
+                        <div class="help">{{ field.field.help_text|safe }}</div>
+                            {% endif %}
+                            {% for error in field.field.errors %}
+                                <ul class="errorlist">
+                                <li>{{ error }}</li>
+                        </ul>
+                            {% endfor %}
+                            </div>
+                        {% endif %}
+                                {% endfor %}
+                                </div>
+                            {% endfor %}
+                        </fieldset>
+                    {% endfor %}
+
+                    {% if inline_admin_formset.formset.can_delete %}
+                        <div class="form-row delete-row">
+                            {% if inline_admin_form.original %}
+                                {{ inline_admin_form.deletion_field.field }}
+                                <label for="{{ inline_admin_form.deletion_field.field.id_for_label }}">
+                                    {{ inline_admin_form.deletion_field.label }}
+                                </label>
+                            {% endif %}
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        {% endfor %}
+<script>
+document.addEventListener('DOMContentLoaded', function(){
+    var parent = document.querySelector('.inline-group fieldset');
+    if(!parent) return;
+    var grid = document.createElement('div');
+    grid.className = 'django-card-grid';
+    var forms = parent.querySelectorAll('.inline-related.stacked-form:not(.empty-form)');
+    forms.forEach(f=>grid.appendChild(f));
+    parent.insertBefore(grid, parent.querySelector('.add-row'));
+});
+</script>
+        <!-- Шаблон за празна stacked карта -->
+        <div class="inline-related empty-form dynamic-{{ inline_admin_formset.formset.prefix }} stacked-form" id="{{ inline_admin_formset.formset.prefix }}-empty" style="display:none;">
+            <h3 class="collapse-toggle">
+                #__prefix__ - Нов {{ inline_admin_formset.opts.verbose_name }}
+                <span class="collapse-indicator">▼</span>
+            </h3>
+            <div class="stacked-content">
+                {% for fieldset in inline_admin_formset.empty_form %}
+                    <fieldset class="module aligned">
+                        {% for line in fieldset %}
+                            <div class="form-row">
+                                {% for field in line %}
+                                    <div class="field-box">
+                                        {% if field.is_checkbox %}
+                                            {{ field.field }}{{ field.label_tag }}
+                                        {% else %}
+                                            {{ field.label_tag }}
+                                            {{ field.field }}
+                                        {% endif %}
+                                        {% if field.field.help_text %}
+                                            <div class="help">{{ field.field.help_text|safe }}</div>
+                                        {% endif %}
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        {% endfor %}
+                    </fieldset>
+                {% endfor %}
+
+                {% if inline_admin_formset.formset.can_delete %}
+                    <div class="form-row delete-row">
+                        {{ inline_admin_formset.empty_form.DELETE }}
+                        <label>Изтрий</label>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="add-row">
+            <a href="javascript:void(0);" class="add-another">{{ inline_admin_formset.add_text|default:_("Add another")}}</a>
+        </div>
+    </fieldset>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Collapse/Expand логика
+    document.addEventListener('click', function(e) {
+        // Ако е кликнато върху collapse-toggle или дете
+        let toggle = e.target.closest('.collapse-toggle');
+        if (toggle) {
+            const stackedForm = toggle.closest('.stacked-form');
+            if (stackedForm) {
+                stackedForm.classList.toggle('collapsed');
+                // Върти индикатора ако имаш ▼ или ▶
+                const indicator = toggle.querySelector('.collapse-indicator');
+                if (indicator) {
+                    if (stackedForm.classList.contains('collapsed')) {
+                        indicator.style.transform = 'rotate(-90deg)';
+                    } else {
+                        indicator.style.transform = '';
+                    }
+                }
+            }
+        }
+    });
+});
+</script>
+<script>
+function wrapInlinesAsGrid() {
+    var parent = document.querySelector('.inline-group fieldset');
+    if(!parent) return;
+    var grid = parent.querySelector('.django-card-grid');
+    if (!grid) {
+        grid = document.createElement('div');
+        grid.className = 'django-card-grid';
+        parent.insertBefore(grid, parent.querySelector('.add-row'));
+    }
+    // Вземи всички карти, които не са празни форми (empty-form)
+    var forms = parent.querySelectorAll('.inline-related.stacked-form:not(.empty-form)');
+    // Добави всяка карта в grid-а, ако не е вече там
+    forms.forEach(function(f){
+        if (f.parentNode !== grid) {
+            grid.appendChild(f);
+        }
+    });
+}
+
+// Извикай при зареждане:
+document.addEventListener('DOMContentLoaded', wrapInlinesAsGrid);
+
+// Добави "re-wrap" при динамично добавяне на нова карта:
+document.addEventListener('click', function(e) {
+    var btn = e.target.closest('.add-another');
+    if (btn) {
+        // Изчакай малко (DOM update), после wrap-ни пак
+        setTimeout(wrapInlinesAsGrid, 50);
+    }
+});
+</script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Collapse/Expand функционалност
+    document.addEventListener('click', function(e) {
+        if (e.target.classList.contains('collapse-toggle') || e.target.closest('.collapse-toggle')) {
+            const toggle = e.target.closest('.collapse-toggle') || e.target;
+            const stackedForm = toggle.closest('.stacked-form');
+            stackedForm.classList.toggle('collapsed');
+        }
+    });
+
+    // Добавяне на нови stacked inline формуляри
+    const addButtons = document.querySelectorAll('.add-another');
+
+    addButtons.forEach(function(button) {
+        button.addEventListener('click', function() {
+            const formset = button.closest('.inline-group');
+            const prefix = formset.id.replace('-group', '');
+            const emptyForm = formset.querySelector('.empty-form');
+            const totalForms = formset.querySelector(`#id_${prefix}-TOTAL_FORMS`);
+
+            if (emptyForm && totalForms) {
+                const formIndex = parseInt(totalForms.value);
+                const newForm = emptyForm.cloneNode(true);
+
+                // Премахваме empty-form класа и показваме формуляра
+                newForm.classList.remove('empty-form');
+                newForm.style.display = 'block';
+                newForm.id = `${prefix}-${formIndex}`;
+
+                // Заменяме __prefix__ с реалния индекс
+                newForm.innerHTML = newForm.innerHTML.replace(/__prefix__/g, formIndex);
+
+                // Добавяме новия формуляр преди add-row
+                const addRow = formset.querySelector('.add-row');
+                addRow.parentNode.insertBefore(newForm, addRow);
+
+                // Увеличаваме общия брой формуляри
+                totalForms.value = formIndex + 1;
+
+                // Обновяваме заглавието
+                const title = newForm.querySelector('h3');
+                if (title) {
+                    title.innerHTML = `#${formIndex + 1} - Нов ${formset.querySelector('h2').textContent.toLowerCase().slice(0, -1)} <span class="collapse-indicator">▼</span>`;
+                }
+            }
+        });
+    });
+
+    // Изтриване на stacked inline формуляри
+    document.addEventListener('click', function(e) {
+        if (e.target.type === 'checkbox' && e.target.name.includes('DELETE')) {
+            const form = e.target.closest('.inline-related');
+            if (form) {
+                form.style.opacity = e.target.checked ? '0.5' : '1';
+                if (e.target.checked) {
+                    form.classList.add('collapsed');
+                }
+            }
+        }
+    });
+});
+</script>

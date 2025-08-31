@@ -1,0 +1,115 @@
+
+.tabular.inline-related,
+.tabular.inline-related th,
+.tabular.inline-related td {
+
+    background: #fff !important;
+}
+.tabular.inline-related {
+    width: 100%;
+}
+.tabular.inline-related th,
+.tabular.inline-related td {
+    padding: 7px 5px !important;
+    vertical-align: middle !important;
+}
+.tabular.inline-related thead th {
+    background: #f2f2f2 !important;
+    color: #222;
+    font-weight: 600;
+}
+.tabular.inline-related tr.row1 {
+    background: #fafbfc !important;
+}
+.tabular.inline-related tr.row2 {
+    background: #f5f5f5 !important;
+}
+
+.dashboard-flex-container {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 40px;
+}
+
+.dashboard-flex-container .recent-actions {
+    min-width: 350px;
+    max-width: 450px;
+    flex: 1 1 350px;
+}
+
+.dashboard-flex-container .dashboard-main {
+    flex: 3 1 700px;
+}
+fieldset.module > table {
+    width: 100% !important;
+    min-width: 900px;
+    table-layout: auto;
+}
+
+fieldset.module > table th,
+fieldset.module > table td {
+    padding: 8px 10px;
+    vertical-align: middle;
+}
+
+fieldset.module > table th {
+    background: #f7fafd;
+    font-weight: 600;
+    font-size: 15px;
+    white-space: nowrap;
+}
+
+fieldset.module > table td {
+    background: #fff;
+    font-size: 14px;
+
+}
+
+/* Да не се свива първата (type) и ID колоната */
+fieldset.module > table th:first-child,
+fieldset.module > table td:first-child,
+fieldset.module > table th:nth-child(2),
+fieldset.module > table td:nth-child(2) {
+    width: 80px;
+    min-width: 80px;
+    max-width: 100px;
+    text-align: left;
+}
+
+/* Macro Name и името на теста – да са по-широки */
+fieldset.module > table th:nth-child(4),
+fieldset.module > table td:nth-child(4) {
+    min-width: 200px;
+    max-width: 350px;
+    width: 33%;
+}
+.inline-group .tabular.inline-related td.original {
+    min-width: 140px;
+    max-width: 200px;
+    width: 200px;
+    vertical-align: middle;
+}
+.inline-group .tabular.inline-related td {
+    vertical-align: middle !important;
+}
+/* По-големи инлайни в Django admin */
+.inline-group table th, .inline-group table td {
+    font-size: 1.18em;
+    padding: 13px 16px;
+}
+.inline-group table input,
+.inline-group table select,
+.inline-group table textarea {
+    font-size: 1.14em;
+    min-height: 36px;
+}
+#content {
+    max-width: 2000px;       /* широчина по избор */
+    margin: 40px auto 0 auto !important;  /* auto центрира хоризонтално */
+    float: none !important;
+    box-shadow: 0 4px 32px rgba(0,0,0,0.05); /* по желание */
+    background: #fff; /* Jazzmin го има, ако искаш да е бял */
+    border-radius: 18px; /* за по-мек вид */
+    padding: 32px 48px 32px 48px;
+}

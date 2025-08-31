@@ -1,0 +1,60 @@
+/* Admin interface styles */
+a.deletelink {
+    height: 35px !important;
+    display: inline-block;
+    box-sizing: border-box;
+}
+
+/* Filter field styles */
+.select2-filter {
+    font-size: 13px !important;
+    border-radius: 4px !important;
+    border: 1px solid #ddd !important;
+    background-color: #f8f9fa !important;
+    transition: border-color 0.2s ease-in-out !important;
+}
+
+.select2-filter:focus {
+    border-color: #79afd1 !important;
+    box-shadow: 0 0 0 2px rgba(121, 175, 209, 0.2) !important;
+    outline: none !important;
+}
+
+.select2-filter::placeholder {
+    color: #999 !important;
+    font-style: italic !important;
+}
+
+/* Filter container */
+.select2-filter-container {
+    margin-bottom: 5px !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 5px !important;
+}
+
+.select2-filter-clear {
+    background: #dc3545 !important;
+    color: white !important;
+    border: none !important;
+    border-radius: 3px !important;
+    cursor: pointer !important;
+    font-size: 12px !important;
+    padding: 2px 6px !important;
+}
+
+.select2-filter-clear:hover {
+    background: #c82333 !important;
+}
+
+/* Select2 container styles */
+.select2-container {
+    margin-top: 2px !important;
+}
+
+.select2 {
+    min-width: 200px;
+}
+.select2-container--default .select2-results__option[aria-disabled=true] {
+    display: none;
+}

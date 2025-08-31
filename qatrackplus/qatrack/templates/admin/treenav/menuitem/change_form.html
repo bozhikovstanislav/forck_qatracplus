@@ -1,0 +1,230 @@
+{% extends "admin/change_form.html" %}
+{% load i18n %}
+{% load i18n static admin_modify %}
+{% load admin_urls %}
+{% block extrastyle %}
+    {{ block.super }}
+    <style>
+        /* Подобрения за Select2 търсачката */
+        .select2-container--default .select2-search--dropdown .select2-search__field {
+            border: 1px solid #ddd;
+            padding: 6px 12px;
+            font-size: 14px;
+            border-radius: 4px;
+        }
+        
+        .select2-container--default .select2-results__option--highlighted[aria-selected] {
+            background-color: #007cba;
+            color: white;
+        }
+        
+        .select2-container--default .select2-selection--single {
+            height: 32px;
+            line-height: 30px;
+        }
+        
+        .select2-container--default .select2-selection--single .select2-selection__rendered {
+            padding-left: 8px;
+            padding-right: 20px;
+        }
+        
+        #generic_object_id + .select2-container {
+            margin-top: 2px;
+        }
+    </style>
+{% endblock %}
+
+{% block extrahead %}
+
+    {{ block.super }}
+    <script>
+        (function($){
+
+            $(document).ready(function($) {
+                
+                // Изчакваме малко да се заредят всички скриптове
+                setTimeout(function() {
+                    console.log('Form loaded. Checking elements...');
+                    console.log('jQuery available:', typeof $ !== 'undefined');
+                    console.log('Select2 available:', typeof $.fn.select2 !== 'undefined');
+                    console.log('Content type field found:', $('select#id_content_type').length);
+                    console.log('Object ID field found:', $('input#id_object_id').length);
+                    
+                    // Ако Select2 все още не е достъпна, изчакваме още малко
+                    if (!$.fn.select2) {
+                        console.log('Select2 not ready, waiting more...');
+                        setTimeout(function() {
+                            console.log('Second attempt - Select2 available:', typeof $.fn.select2 !== 'undefined');
+                            if ($.fn.select2) {
+                                initializeForm();
+                            } else {
+                                console.log('Select2 still not available after second attempt');
+                            }
+                        }, 2000);
+                    } else {
+                        initializeForm();
+                    }
+                }, 1500);
+            });
+            
+            function initializeForm() {
+
+                    // Check if object_id field exists before trying to modify it
+                    if ($('input#id_object_id').length === 0) {
+                        console.log('WARNING: object_id field not found!');
+                        return;
+                    }
+
+                    // Hide the original input and create a proper select dropdown
+                    $('input#id_object_id').hide();
+                    $('input#id_object_id').after('<select id="generic_object_id"><option value="">Select a test collection</option></select>');
+
+                    // Инициализираме Select2 само ако е налична
+                    if (typeof $.fn.select2 !== 'undefined') {
+                        $('#generic_object_id').select2({
+                            placeholder: "Търсете колекция от тестове...",
+                            allowClear: true,
+                            width: '350px',
+                            minimumInputLength: 0,
+                            language: {
+                                noResults: function() {
+                                    return "Няма намерени колекции";
+                                },
+                                searching: function() {
+                                    return "Търсене на колекции...";
+                                },
+                                inputTooShort: function() {
+                                    return "Напишете за търсене...";
+                                }
+                            }
+                        });
+                    } else {
+                        console.log('Select2 not available, skipping initialization');
+                    }
+
+                    // Добавяме Select2 инициализация на останалите полета  
+                    if (typeof $.fn.select2 !== 'undefined') {
+                        $("#id_frequency").select2({
+                            placeholder: "Изберете честота...",
+                            allowClear: true,
+                            width: '100%'
+                        });
+                        $("#id_unit").select2({
+                            placeholder: "Изберете устройство...",
+                            allowClear: true,
+                            width: '100%'
+                        }); 
+                        $("#id_assigned_to").select2({
+                            placeholder: "Изберете отговорник...",
+                            allowClear: true,
+                            width: '100%'
+                        });
+                        $("#id_content_type").select2({
+                            placeholder: "Изберете тип...",
+                            allowClear: true,
+                            width: '100%'
+                        });
+                        console.log('Select2 инициализирано за всички полета');
+                    } else {
+                        console.log('Select2 все още не е достъпна');
+                    }
+
+                    // Change handler
+                    $('#generic_object_id').on('change', function() {
+                        var val = $(this).val();
+                        console.log('Selected value:', val);
+                        $('input#id_object_id').val(val);
+                    });
+
+                    $('select#id_content_type').change(function(){
+                        console.log('Content type changed to:', $(this).val());
+                        $('select#generic_object_id option').remove();
+                        $('input#id_object_id').val('');
+
+                        if ($(this).val()) {
+                            var url = "/updatecombo/" + $(this).val();
+                            console.log('Fetching data from:', url);
+                            
+                            $.get(url, { })
+                            .done(function(data){
+                                console.log('Successfully received data, length:', data.length);
+                                $('select#generic_object_id').html(data);
+                                
+                                // Reinitialize Select2 after updating options
+                                if (typeof $.fn.select2 !== 'undefined') {
+                                    $('#generic_object_id').select2('destroy').select2({
+                                        placeholder: "Търсете колекция от тестове...",
+                                        allowClear: true,
+                                        width: '350px',
+                                        minimumInputLength: 0,
+                                        language: {
+                                            noResults: function() {
+                                                return "Няма намерени колекции";
+                                            },
+                                            searching: function() {
+                                                return "Търсене на колекции...";
+                                            },
+                                            inputTooShort: function() {
+                                                return "Напишете за търсене...";
+                                            }
+                                        }
+                                    });
+                                }
+                            })
+                            .fail(function(xhr, status, error) {
+                                console.error('AJAX failed:', status, error);
+                            });
+                        }
+                    });
+
+                    // Initial load for existing objects
+                    var initialContentType = $('select#id_content_type').val();
+                    console.log('Initial content type value:', initialContentType);
+                    
+                    if (initialContentType) {
+                        console.log('Loading initial data...');
+                        $.get("/updatecombo/" + initialContentType, { })
+                        .done(function(data){
+                            console.log('Initial load successful, data length:', data.length);
+                            $('select#generic_object_id').html(data);
+
+                            var id = $('input#id_object_id').val();
+                            console.log('Setting initial object_id value:', id);
+                            if (id) {
+                                $('#generic_object_id').val(id);
+                            }
+                            
+                            // Reinitialize Select2 after loading options
+                            if (typeof $.fn.select2 !== 'undefined') {
+                                $('#generic_object_id').select2('destroy').select2({
+                                    placeholder: "Търсете колекция от тестове...",
+                                    allowClear: true,
+                                    width: '350px',
+                                    minimumInputLength: 0,
+                                    language: {
+                                        noResults: function() {
+                                            return "Няма намерени колекции";
+                                        },
+                                        searching: function() {
+                                            return "Търсене на колекции...";
+                                        },
+                                        inputTooShort: function() {
+                                            return "Напишете за търсене...";
+                                        }
+                                    }
+                                });
+                            }
+                        })
+                        .fail(function(xhr, status, error) {
+                            console.error('Initial load failed:', status, error);
+                        });
+                    } else {
+                        console.log('No initial content type selected');
+                    }
+
+            } // End of initializeForm function
+
+        })(django.jQuery || jQuery || $);
+    </script>
+
+{% endblock %}
