@@ -78,19 +78,7 @@
       </div>
       <div class="row ping-popover-container">
         <div class="col-md-4">
-          {% for field in form.fieldsets.service_status %}
-            <div class="form-horizontal">
-              <div class="form-group {% if field.errors %}has-error{% endif %}">
-                <label for="{{ field.id_for_label }}" class="col-sm-5">{{ field.label }}</label>
-                <div class="col-sm-7">
-                  {{ field }}
-                </div>
-                {% for e in field.errors %}
-                  <div class="col-sm-12 help-block text-center">{{ e }}</div>
-                {% endfor %}
-              </div>
-            </div>
-          {% endfor %}
+          {# Removed duplicate service_status field - only keeping the one in the main form section #}
         </div>
         <div class="col-md-7">
           {% if form.instance.id %}
@@ -151,6 +139,27 @@
 
             </div>
             <div class="box-body">
+              <!-- Display form errors -->
+              {% if form.errors or form.non_field_errors %}
+                <div class="row">
+                  <div class="col-md-12">
+                    <div class="alert alert-danger">
+                      <h4><i class="icon fa fa-ban"></i> Please correct the following errors:</h4>
+                      {% if form.non_field_errors %}
+                        {% for error in form.non_field_errors %}
+                          <p>{{ error }}</p>
+                        {% endfor %}
+                      {% endif %}
+                      {% for field, errors in form.errors.items %}
+                        {% for error in errors %}
+                          <p><strong>{{ field }}:</strong> {{ error }}</p>
+                        {% endfor %}
+                      {% endfor %}
+                    </div>
+                  </div>
+                </div>
+              {% endif %}
+              
               <div class="row" style="display: none;">
 
                 {% for field in form.fieldsets.hidden_fields %}
@@ -159,6 +168,12 @@
                     {{ field.errors }}
                   {% endif %}
                 {% endfor %}
+                
+                <!-- Ensure critical hidden fields are included -->
+                {{ form.unit_field }}
+                {{ form.service_area_field }}
+                {{ form.is_review_required }}
+                
                 <input id="instance-id" type="hidden" readonly="readonly"
                        value="{% if form.instance.pk %}{{ form.instance.pk }}{% endif %}">
               </div>
@@ -222,12 +237,7 @@
     Service Type{% if form.service_type.field.required %} *{% endif %}
   </label>
   <div class="col-sm-8">
-    <select name="service_type" id="id_service_type" class="form-control select2">
-      <option value="">---------</option>
-      {% for choice in form.service_type.field.queryset %}
-        <option value="{{ choice.pk }}">{{ choice }}</option>
-      {% endfor %}
-    </select>
+    {{ form.service_type }}
     {% if form.service_type.help_text %}
       <div class="help-block margin-0">{{ form.service_type.help_text }}</div>
     {% endif %}
@@ -237,6 +247,23 @@
     <div class="col-sm-8 help-block text-center">{{ e }}</div>
   {% endfor %}
 </div>
+
+    <!-- Service Status -->
+    <div class="form-group {% if form.service_status.errors %}has-error{% endif %}" title="{{ form.service_status.help_text }}">
+      <label for="{{ form.service_status.id_for_label }}" class="col-sm-4">
+        {{ form.service_status.label }}{% if form.service_status.field.required %} *{% endif %}
+      </label>
+      <div class="col-sm-8">
+        {{ form.service_status }}
+        {% if form.service_status.help_text %}
+          <div class="help-block margin-0">{{ form.service_status.help_text }}</div>
+        {% endif %}
+      </div>
+      {% for e in form.service_status.errors %}
+        <div class="col-sm-4"></div>
+        <div class="col-sm-8 help-block text-center">{{ e }}</div>
+      {% endfor %}
+    </div>
 
     <!-- Review Required -->
     <div class="form-group {% if form.is_review_required_fake.errors %}has-error{% endif %}" title="{{ form.is_review_required_fake.help_text }}">
