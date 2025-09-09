@@ -1270,6 +1270,11 @@ class TestAdmin(SaveUserMixin, SaveInlineAttachmentUserMixin, BaseQATrackAdmin):
         }
 
     def save_model(self, request, obj, form, change):
+        # Set created_by and modified_by before saving
+        if not obj.pk:
+            obj.created_by = request.user
+        obj.modified_by = request.user
+        
         if "calculation_procedure" in form.changed_data:
             cp = obj.calculation_procedure or ""
             if "pyplot" in cp or "pylab" in cp:
@@ -1855,46 +1860,8 @@ admin.site.register([models.AutoReviewRuleSet], AutoReviewRuleSetAdmin)
 admin.site.register([models.AutoSave], AutoSaveAdmin)
 admin.site.register([models.Category], CategoryAdmin)
 admin.site.register([models.TestList], TestListAdmin)
-# Временно изключваме стария TestAdmin и създаваме нов прост
-admin.site.unregister(models.Test) if models.Test in admin.site._registry else None
-
-
-class SimpleTestAdmin(admin.ModelAdmin):
-    list_display = ["name", "id", "slug", "type"]
-    search_fields = ["name", "slug", "category__name"]  # Required for autocomplete_fields
-
-    def get_search_results(self, request, queryset, search_term):
-        """Custom search for autocomplete functionality"""
-        if search_term:
-            return (
-                queryset.filter(
-                    Q(name__icontains=search_term)
-                    | Q(slug__icontains=search_term)
-                    | Q(category__name__icontains=search_term)
-                ).distinct(),
-                False,
-            )
-        return queryset, False
-
-    class Media:
-        js = (
-            "admin/js/jquery.init.js",
-            "jquery/js/jquery.min.js",
-            "select2/js/select2.full.min.js",  # Fixed path
-            "js/test_admin.js",
-            "js/admin_description_editor.js",
-            "ace/ace.js",
-            "qatrack_core/js/custom_select2_init.js",  # Re-enabled
-        )
-        css = {
-            "all": (
-                "qatrack_core/css/admin.css",
-                "select2/css/select2.css",
-            ),
-        }
-
-
-admin.site.register(models.Test, SimpleTestAdmin)
+# Register the proper TestAdmin with all functionality
+admin.site.register(models.Test, TestAdmin)
 admin.site.register([models.UnitTestInfo], UnitTestInfoAdmin)
 admin.site.register([models.UnitTestCollection], UnitTestCollectionAdmin)
 

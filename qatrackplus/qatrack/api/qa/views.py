@@ -101,6 +101,13 @@ class TestListMembershipViewSet(viewsets.ReadOnlyModelViewSet):
     filter_backends = (backends.RestFrameworkFilterBackend, OrderingFilter,)
 
 
+class TestListMembershipDetailViewSet(viewsets.ReadOnlyModelViewSet):
+    queryset = models.TestListMembership.objects.select_related('test', 'test_list').all()
+    serializer_class = serializers.TestListMembershipDetailSerializer
+    filterset_class = filters.TestListMembershipFilter
+    filter_backends = (backends.RestFrameworkFilterBackend, OrderingFilter,)
+
+
 class SublistViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = models.Sublist.objects.all()
     serializer_class = serializers.SublistSerializer

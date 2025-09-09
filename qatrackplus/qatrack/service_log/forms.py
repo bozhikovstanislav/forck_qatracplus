@@ -324,10 +324,16 @@ class ModelSelectWithOptionTitles(forms.Select):
         self.title_variable = title_variable
 
     def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
-        if value in [None, '']:
+        # Handle ModelChoiceIteratorValue object - extract the actual value
+        actual_value = value.value if hasattr(value, 'value') else value
+        
+        if actual_value in [None, '']:
             title = '-----'
         elif self.title_variable is not None and self.model is not None:
-            title = getattr(self.model.objects.get(pk=value), self.title_variable)
+            try:
+                title = getattr(self.model.objects.get(pk=actual_value), self.title_variable)
+            except (ValueError, self.model.DoesNotExist):
+                title = ''
         else:
             title = ''
         if attrs is None:
@@ -478,7 +484,6 @@ class ServiceEventForm(BetterModelForm):
         self.g_link_dict = {}
         for g_link in self.group_linkers:
             field_name = 'group_linker_%s' % g_link.id
-            print("DEBUG FOR: g_link =", g_link)
             self.g_link_dict[field_name] = {
                 'g_link': g_link,
             }
@@ -804,6 +809,16 @@ class ServiceEventForm(BetterModelForm):
     def clean(self):
         super(ServiceEventForm, self).clean()
 
+        # Sync unit_field with unit_field_fake
+        unit_field_fake = self.cleaned_data.get("unit_field_fake")
+        if unit_field_fake and not self.cleaned_data.get("unit_field"):
+            self.cleaned_data["unit_field"] = unit_field_fake
+        
+        # Sync service_area_field with service_area_field_fake  
+        service_area_field_fake = self.cleaned_data.get("service_area_field_fake")
+        if service_area_field_fake and not self.cleaned_data.get("service_area_field"):
+            self.cleaned_data["service_area_field"] = service_area_field_fake
+
         unit_field = self.cleaned_data.get("unit_field")
         if unit_field and "unit_field_fake" in self.errors:
             del self.errors['unit_field_fake']
@@ -845,7 +860,40 @@ class ServiceEventForm(BetterModelForm):
         return self.cleaned_data
 
     def clean_unit_field_fake(self):
-        return self.cleaned_data.get('unit_field')
+        # Try to get from cleaned_data first, then from form data if that fails
+        unit = self.cleaned_data.get('unit_field')
+        if unit is None and 'unit_field_fake' in self.data:
+            try:
+                unit_id = self.data['unit_field_fake']
+                if unit_id:
+                    unit = models.Unit.objects.get(pk=unit_id)
+            except (ValueError, models.Unit.DoesNotExist):
+                pass
+        return unit
+
+    def clean_service_area_field_fake(self):
+        # Try to get from cleaned_data first, then from form data if that fails
+        service_area = self.cleaned_data.get('service_area_field')
+        if service_area is None and 'service_area_field_fake' in self.data:
+            try:
+                service_area_id = self.data['service_area_field_fake']
+                if service_area_id:
+                    service_area = models.ServiceArea.objects.get(pk=service_area_id)
+            except (ValueError, models.ServiceArea.DoesNotExist):
+                pass
+        return service_area
+
+    def clean_service_status(self):
+        # Preserve service_status value on form error
+        service_status = self.cleaned_data.get('service_status')
+        if service_status is None and 'service_status' in self.data:
+            try:
+                status_id = self.data['service_status']
+                if status_id:
+                    service_status = models.ServiceEventStatus.objects.get(pk=status_id)
+            except (ValueError, models.ServiceEventStatus.DoesNotExist):
+                pass
+        return service_status
 
 
 class ServiceEventDeleteForm(forms.ModelForm):

@@ -37,16 +37,44 @@ require(['jquery', 'lodash', 'moment', 'autosize', 'select2', 'flatpickr', 'sl_u
             $submit_cover = $('#submit_cover');
 
         $utc_initiated_by.parent().append($tli_display);
-        $units_fake.val($units.val());
+        
+        // If fake fields have values (from form error), keep them; otherwise copy from hidden fields
+        if (!$units_fake.val() && $units.val()) {
+            $units_fake.val($units.val());
+        }
         $($units_fake).data('previous_val', $($units_fake).val());
-        $service_areas_fake.val($service_areas.val());
+        
+        if (!$service_areas_fake.val() && $service_areas.val()) {
+            $service_areas_fake.val($service_areas.val());
+        }
         $($service_areas_fake).data('previous_val', $($service_areas_fake).val());
+
+        // Preserve service_status on page reload after form error
+        $($service_status).data('previous_val', $($service_status).val());
 
         $service_save.one('click', function (event) {
             $submit_cover.show();
             removeDisabled();
             event.preventDefault();
             $(window).off("beforeunload");
+            
+            // Copy values from fake fields to hidden fields before submit
+            $units.val($units_fake.val());
+            $service_areas.val($service_areas_fake.val());
+            $review_required.prop('checked', $review_required_fake.prop('checked'));
+            
+            // Debug log to check values before submit
+            console.log('Before submit:');
+            console.log('units_fake:', $units_fake.val());
+            console.log('units:', $units.val());
+            console.log('service_areas_fake:', $service_areas_fake.val());
+            console.log('service_areas:', $service_areas.val());
+            console.log('service_status:', $service_status.val());
+            console.log('service_status enabled:', !$service_status.prop('disabled'));
+            console.log('service_status element found:', $service_status.length);
+            console.log('All form data:');
+            console.log($service_event_form.serializeArray());
+            
             disableTemplateFields(false);
             $service_event_form.submit();
             $(this).prop('disabled', true);
@@ -237,6 +265,9 @@ require(['jquery', 'lodash', 'moment', 'autosize', 'select2', 'flatpickr', 'sl_u
                     data: $.param(data),
                     dataType: "json",
                     success: function (response) {
+                        // Save current selected value before removing options
+                        var current_service_area = $service_areas_fake.val();
+                        
                         $service_areas_fake.find('option:not(:first)').remove();
                         $service_areas.find('option:not(:first)').remove();
                         $template_service_area.find('option:not(:first)').remove();
@@ -246,6 +277,12 @@ require(['jquery', 'lodash', 'moment', 'autosize', 'select2', 'flatpickr', 'sl_u
                                 $service_areas_fake.append('<option value=' + service_areas[sa].id + '>' + service_areas[sa].name + '</option>');
                                 $service_areas.append('<option value=' + service_areas[sa].id + '>' + service_areas[sa].name + '</option>');
                                 $template_service_area.append('<option value=' + service_areas[sa].id + '>' + service_areas[sa].name + '</option>');
+                            }
+                            
+                            // Restore the selected value if it still exists in the new options
+                            if (current_service_area && $service_areas_fake.find('option[value="' + current_service_area + '"]').length > 0) {
+                                $service_areas_fake.val(current_service_area);
+                                $service_areas.val(current_service_area);
                             }
                         }
                         else {
@@ -928,8 +965,12 @@ require(['jquery', 'lodash', 'moment', 'autosize', 'select2', 'flatpickr', 'sl_u
 
         function removeDisabled() {
             $service_type.prop('disabled', false);
+            $service_status.prop('disabled', false);
             $template.prop('disabled', false);
             $('.rtsqa-utc').prop('disabled', false);
+            $units_fake.prop('disabled', false);
+            $service_areas_fake.prop('disabled', false);
+            $review_required_fake.prop('disabled', false);
             // TODO remove all "fake" fields and simply remove disabled before submitting.
         }
         function disableFields() {

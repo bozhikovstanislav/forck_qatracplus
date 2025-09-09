@@ -324,6 +324,10 @@ class TestListMembershipFilter(filters.FilterSet):
         model = models.TestListMembership
         fields = {
             "order": ['exact', 'in'],
+            "test_list__name": ['exact', 'icontains'],
+            "test_list__slug": ['exact', 'icontains'],
+            "test__name": ['exact', 'icontains'],
+            "test__slug": ['exact', 'icontains'],
         }
 
 

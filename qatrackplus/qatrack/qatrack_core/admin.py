@@ -13,7 +13,6 @@ class SaveUserMixin:
         """set user and modified date time"""
         if not obj.pk:
             obj.created_by = request.user
-            obj.created = timezone.now()
         obj.modified_by = request.user
 
         super(SaveUserMixin, self).save_model(request, obj, form, change)

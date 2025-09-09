@@ -24,8 +24,7 @@ from qatrack.qatrack_core.dates import parse_date, parse_datetime
 from qatrack.qatrack_core.serializers import QATrackJSONEncoder
 from qatrack.service_log import models as sl_models
 
-# Optimized Base64 regex - maintains original validation logic with non-capturing groups
-BASE64_RE = re.compile(r"^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{4}|[A-Za-z0-9+/]{3}=|[A-Za-z0-9+/]{2}==)$")
+BASE64_RE = re.compile("^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{4}|[A-Za-z0-9+/]{3}=|[A-Za-z0-9+/]{2}==)$")
 
 
 class FrequencySerializer(serializers.HyperlinkedModelSerializer):
@@ -101,6 +100,156 @@ class TestListMembershipSerializer(serializers.HyperlinkedModelSerializer):
     class Meta:
         model = models.TestListMembership
         fields = "__all__"
+
+
+class TestListMembershipDetailSerializer(serializers.HyperlinkedModelSerializer):
+    test = TestSerializer(read_only=True)
+    test_list = TestListSerializer(read_only=True)
+    reference_values = serializers.SerializerMethodField()
+    all_reference_values = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = models.TestListMembership
+        fields = "__all__"
+    
+    def get_reference_values(self, obj):
+        """Get reference values for this test across all units"""
+        unit_test_infos = models.UnitTestInfo.objects.filter(
+            test=obj.test,
+            active=True
+        ).select_related('unit', 'reference', 'tolerance')
+        
+        reference_data = []
+        for uti in unit_test_infos:
+            # Get the most recent test instance for this unit-test combination
+            latest_test_instance = models.TestInstance.objects.filter(
+                unit_test_info=uti
+            ).select_related('status').order_by('-work_completed', '-pk').first()
+            
+            ref_info = {
+                'unit': {
+                    'id': uti.unit.id,
+                    'name': uti.unit.name,
+                    'number': uti.unit.number,
+                },
+                'reference': None,
+                'tolerance': None,
+                'status': {
+                    'active': uti.active,
+                    'test_hidden': obj.test.hidden,
+                },
+                'latest_instance_status': None,
+            }
+            
+            if latest_test_instance and latest_test_instance.status:
+                ref_info['latest_instance_status'] = {
+                    'id': latest_test_instance.status.id,
+                    'name': latest_test_instance.status.name,
+                    'slug': latest_test_instance.status.slug,
+                    'description': latest_test_instance.status.description,
+                    'is_default': latest_test_instance.status.is_default,
+                    'requires_review': latest_test_instance.status.requires_review,
+                    'export_by_default': latest_test_instance.status.export_by_default,
+                    'valid': latest_test_instance.status.valid,
+                    'colour': latest_test_instance.status.colour,
+                }
+            
+            if uti.reference:
+                ref_info['reference'] = {
+                    'id': uti.reference.id,
+                    'name': uti.reference.name,
+                    'value': uti.reference.value,
+                    'type': uti.reference.type,
+                    'value_display': uti.reference.value_display(),
+                }
+            
+            if uti.tolerance:
+                ref_info['tolerance'] = {
+                    'id': uti.tolerance.id,
+                    'name': uti.tolerance.name,
+                    'type': uti.tolerance.type,
+                }
+                
+            reference_data.append(ref_info)
+            
+        return reference_data
+    
+    def get_all_reference_values(self, obj):
+        """Get reference values for all tests in test list and sublists across all units"""
+        all_tests = obj.test_list.all_tests()
+        
+        unit_test_infos = models.UnitTestInfo.objects.filter(
+            test__in=all_tests,
+            active=True
+        ).select_related('unit', 'test', 'reference', 'tolerance')
+        
+        reference_data = {}
+        for uti in unit_test_infos:
+            test_slug = uti.test.slug
+            
+            if test_slug not in reference_data:
+                reference_data[test_slug] = {
+                    'test': {
+                        'id': uti.test.id,
+                        'name': uti.test.name,
+                        'display_name': uti.test.display_name,
+                        'slug': uti.test.slug,
+                    },
+                    'units': []
+                }
+            
+            # Get the most recent test instance for this unit-test combination
+            latest_test_instance = models.TestInstance.objects.filter(
+                unit_test_info=uti
+            ).select_related('status').order_by('-work_completed', '-pk').first()
+            
+            ref_info = {
+                'unit': {
+                    'id': uti.unit.id,
+                    'name': uti.unit.name,
+                    'number': uti.unit.number,
+                },
+                'reference': None,
+                'tolerance': None,
+                'status': {
+                    'active': uti.active,
+                    'test_hidden': uti.test.hidden,
+                },
+                'latest_instance_status': None,
+            }
+            
+            if latest_test_instance and latest_test_instance.status:
+                ref_info['latest_instance_status'] = {
+                    'id': latest_test_instance.status.id,
+                    'name': latest_test_instance.status.name,
+                    'slug': latest_test_instance.status.slug,
+                    'description': latest_test_instance.status.description,
+                    'is_default': latest_test_instance.status.is_default,
+                    'requires_review': latest_test_instance.status.requires_review,
+                    'export_by_default': latest_test_instance.status.export_by_default,
+                    'valid': latest_test_instance.status.valid,
+                    'colour': latest_test_instance.status.colour,
+                }
+            
+            if uti.reference:
+                ref_info['reference'] = {
+                    'id': uti.reference.id,
+                    'name': uti.reference.name,
+                    'value': uti.reference.value,
+                    'type': uti.reference.type,
+                    'value_display': uti.reference.value_display(),
+                }
+            
+            if uti.tolerance:
+                ref_info['tolerance'] = {
+                    'id': uti.tolerance.id,
+                    'name': uti.tolerance.name,
+                    'type': uti.tolerance.type,
+                }
+                
+            reference_data[test_slug]['units'].append(ref_info)
+            
+        return list(reference_data.values())
 
 
 class UTCTestsObjectRelatedField(serializers.RelatedField):

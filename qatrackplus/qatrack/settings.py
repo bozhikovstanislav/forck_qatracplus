@@ -16,7 +16,7 @@ from . import genericdropdown
 matplotlib.use("Agg")
 
 # -----------------------------------------------------------------------------
-DEBUG = False
+DEBUG = True
 DEBUG_TOOLBAR = False
 
 # Who to email when server errors occur

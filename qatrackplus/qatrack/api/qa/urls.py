@@ -30,6 +30,10 @@ urlpatterns = [
     # view for uploads via api
     re_path(r"^upload/$", views.Upload.as_view(), name="api.upload"),
 
+    # Custom detailed testlistmembership endpoint
+    re_path(r"^testlistmemberships-detail/$", views.TestListMembershipDetailViewSet.as_view({'get': 'list'}), name='testlistmembership-detail-list'),
+    re_path(r"^testlistmemberships-detail/(?P<pk>[^/.]+)/$", views.TestListMembershipDetailViewSet.as_view({'get': 'retrieve'}), name='testlistmembership-detail-detail'),
+
     # search urls
     re_path(r"^searcher/test/$", views.test_searcher, name='test_searcher'),
     re_path(r"^searcher/test_list/$", views.test_list_searcher, name='test_list_searcher'),
