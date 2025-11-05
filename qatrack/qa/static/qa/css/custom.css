@@ -1,0 +1,27 @@
+/* Връща таблиците на Django admin (TabularInline) към класически вид */
+.tabular.inline-related,
+.tabular.inline-related th,
+.tabular.inline-related td {
+    border: 1px solid #c8c8c8 !important;
+    border-collapse: collapse !important;
+    background: #fff !important;
+}
+.tabular.inline-related {
+    width: 100%;
+}
+.tabular.inline-related th,
+.tabular.inline-related td {
+    padding: 7px 5px !important;
+    vertical-align: middle !important;
+}
+.tabular.inline-related thead th {
+    background: #f2f2f2 !important;
+    color: #222;
+    font-weight: 600;
+}
+.tabular.inline-related tr.row1 {
+    background: #fafbfc !important;
+}
+.tabular.inline-related tr.row2 {
+    background: #f5f5f5 !important;
+}

@@ -24,6 +24,7 @@ from mptt.models import MPTTModel, TreeForeignKey
 from recurrence.fields import RecurrenceField
 
 from qatrack.qa import utils
+from qatrack.qa.interfaces import TestCollectionInterface
 from qatrack.qa.testpack import TestPackMixin
 from qatrack.qatrack_core import scheduling
 from qatrack.qatrack_core.dates import format_as_date, format_datetime
@@ -438,7 +439,6 @@ class Frequency(RecurrenceFieldMixin, models.Model):
     def __str__(self):
         return self.name
 
-
 class StatusManager(models.Manager):
     """manager for TestInstanceStatus"""
 
@@ -789,6 +789,11 @@ class CategoryManager(TreeManager):
         return self.get(name=name)
 
 
+# class Dummy(models.Model):
+#     class Meta:
+#         app_label = "qa"
+#         managed = True
+#         db_table = "qa_dummy"
 class Category(MPTTModel):
     """A model used for categorizing :model:`Test`s"""
 
@@ -1093,6 +1098,8 @@ class Test(models.Model, TestPackMixin):
                 black.TargetVersion.PY37,
                 black.TargetVersion.PY38,
                 black.TargetVersion.PY39,
+                black.TargetVersion.PY310,
+                black.TargetVersion.PY311,
             }
             mode = black.FileMode(target_versions=versions, line_length=settings.COMPOSITE_MAX_LINE_LENGTH)
             formatted = black.format_str(self.calculation_procedure, mode=mode)
@@ -2792,3 +2799,38 @@ def construct_sublist_borders(test_list, tests=None):
     if current_sub_being_outlined:
         borders['ends'][i] = True
     return borders
+
+
+
+# Signal to auto-set order field for TestListMembership and Sublist
+from django.db.models.signals import pre_save
+from django.dispatch import receiver
+
+@receiver(pre_save, sender=TestListMembership)
+def set_testlist_membership_order(sender, instance, **kwargs):
+    """Automatically set the order field if not set"""
+    if instance.order is None and instance.test_list_id:
+        from django.db.models import Max
+        max_order = TestListMembership.objects.filter(
+            test_list_id=instance.test_list_id
+        ).aggregate(Max('order'))['order__max']
+
+        if max_order is not None:
+            instance.order = max_order + 1
+        else:
+            instance.order = 0
+
+@receiver(pre_save, sender=Sublist)
+def set_sublist_order(sender, instance, **kwargs):
+    """Automatically set the order field if not set"""
+    if instance.order is None and instance.parent_id:
+        from django.db.models import Max
+        max_order = Sublist.objects.filter(
+            parent_id=instance.parent_id
+        ).aggregate(Max('order'))['order__max']
+
+        if max_order is not None:
+            instance.order = max_order + 1
+        else:
+            instance.order = 0
+

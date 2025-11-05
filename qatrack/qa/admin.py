@@ -1,4 +1,5 @@
 import re
+import sys
 
 from admin_views.admin import AdminViews
 from django import VERSION
@@ -15,7 +16,7 @@ from django.template import loader
 from django.template.defaultfilters import date as date_formatter
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.html import escape, format_html_join
+from django.utils.html import escape, format_html_join, format_html
 from django.utils.safestring import mark_safe
 from django.utils.text import Truncator
 from django.utils.translation import gettext as _
@@ -41,6 +42,41 @@ from qatrack.units.models import Site, Unit
 
 admin.site.disable_action("delete_selected")
 
+import logging
+logger = logging.getLogger('qatrack')
+
+class Tee:
+    def __init__(self, *files):
+        self.files = files
+    def write(self, obj):
+        for f in self.files:
+            f.write(obj)
+            f.flush()
+    def flush(self):
+        for f in self.files:
+            f.flush()
+
+sys.stdout = Tee(sys.stdout, open('/tmp/print_debug.log', 'a'))
+
+class ReadOnlyFieldsMixin:
+    """Mixin за правилна обработка на readonly полета"""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if hasattr(self, 'readonly_fields'):
+            for field_name in self.readonly_fields:
+                if field_name in self.fields:
+                    self.fields[field_name].required = False
+                    self.fields[field_name].widget.attrs['readonly'] = 'readonly'
+
+    def clean(self):
+        cleaned_data = super().clean()
+        # Запазваме оригиналните стойности на readonly полетата
+        if self.instance.pk and hasattr(self, 'readonly_fields'):
+            for field_name in self.readonly_fields:
+                if field_name in self.fields and hasattr(self.instance, field_name):
+                    cleaned_data[field_name] = getattr(self.instance, field_name)
+        return cleaned_data
 
 class CategoryAdmin(DjangoMpttAdmin):
     """QC categories admin"""
@@ -56,8 +92,8 @@ class CategoryAdmin(DjangoMpttAdmin):
     get_description.short_name = _l("Description")
 
 
-class UnitTestInfoForm(forms.ModelForm):
-
+class UnitTestInfoForm(ReadOnlyFieldsMixin, forms.ModelForm):
+    readonly_fields = ["test_type", "reference_set_by", "reference_set"]
     reference_value = forms.FloatField(label=_("New reference value"), required=False,)
     reference_set_by = forms.CharField(label=_("Set by"), required=False)
     reference_set = forms.CharField(label=_("Date"), required=False)
@@ -73,14 +109,15 @@ class UnitTestInfoForm(forms.ModelForm):
         fields = '__all__'
 
     def __init__(self, *args, **kwargs):
-        super(UnitTestInfoForm, self).__init__(*args, **kwargs)
+        super().__init__(*args, **kwargs)
+        # super(UnitTestInfoForm, self).__init__(*args, **kwargs)
         readonly = ("test_type", "reference_set_by", "reference_set",)
 
         self.fields['tolerance'].empty_label = _("No Tolerance Set")
 
-        for f in readonly:
-            self.fields[f].widget.attrs['readonly'] = "readonly"
-            self.fields[f].widget.attrs['disabled'] = "disabled"
+        # for f in readonly:
+        #     self.fields[f].widget.attrs['readonly'] = "readonly"
+        #     self.fields[f].required = False
 
         if self.instance:
             tt = self.instance.test.type
@@ -476,6 +513,7 @@ class TestListAdminForm(forms.ModelForm):
 
     def clean_slug(self):
         slug = self.cleaned_data.get("slug")
+
         dup = models.TestList.objects.exclude(pk=self.instance.pk).filter(slug=slug)
         if dup:
             raise forms.ValidationError(
@@ -484,6 +522,7 @@ class TestListAdminForm(forms.ModelForm):
         return slug
 
     def clean(self):
+        # Записваме във файл за debug
         retest = re.compile(r"^testlistmembership_set-\d+-test$")
         test_ids = [x[1] for x in self.data.items() if retest.findall(x[0]) and x[1]]
         slugs = list(models.Test.objects.filter(id__in=test_ids).values_list("slug", flat=True))
@@ -513,17 +552,76 @@ class TestListAdminForm(forms.ModelForm):
 class TestListMembershipInlineFormSet(forms.models.BaseInlineFormSet):
 
     def __init__(self, *args, **kwargs):
-        qs = kwargs["queryset"].filter(test_list=kwargs["instance"]).select_related("test")
+        instance = kwargs.get("instance")
+        if instance and instance.pk:
+            qs = kwargs["queryset"].filter(test_list=instance).select_related("test")
+
+            # Намираме следващия order номер
+            from django.db.models import Max
+            max_order = qs.aggregate(Max('order'))['order__max']
+            next_order = (max_order + 1) if max_order is not None else 0
+
+            # Задаваме initial стойност за extra формите
+            if 'initial' not in kwargs:
+                kwargs['initial'] = []
+            # Добавяме една initial стойност за празната форма
+            kwargs['initial'].append({'order': next_order})
+        else:
+            qs = kwargs["queryset"].none()
         kwargs["queryset"] = qs
         super(TestListMembershipInlineFormSet, self).__init__(*args, **kwargs)
+
+    def save_new(self, form, commit=True):
+        """Override save_new to set order before saving"""
+        from qatrack.qa import models
+        from django.db.models import Max
+
+        instance = form.save(commit=False)
+
+        # Set order if not already set
+        if instance.order is None:
+            # Get the maximum order value for this test_list
+            max_order = models.TestListMembership.objects.filter(
+                test_list=instance.test_list
+            ).aggregate(Max('order'))['order__max']
+
+            if max_order is not None:
+                instance.order = max_order + 1
+            else:
+                instance.order = 0
+
+            print(f"DEBUG: Set order to {instance.order} for test {instance.test_id}")
+
+        if commit:
+            instance.save()
+            form.save_m2m()
+
+        return instance
 
 
 class SublistInlineFormSet(forms.models.BaseInlineFormSet):
 
     def __init__(self, *args, **kwargs):
-        qs = kwargs["queryset"].filter(parent=kwargs["instance"])
+        instance = kwargs.get("instance")
+        qs = kwargs["queryset"]
+
+        if instance is not None and instance.pk:
+            qs = qs.filter(parent=instance)
+
+            # Намираме следващия order номер
+            from django.db.models import Max
+            max_order = qs.aggregate(Max('order'))['order__max']
+            next_order = (max_order + 1) if max_order is not None else 0
+
+            # Задаваме initial стойност за extra формите
+            if 'initial' not in kwargs:
+                kwargs['initial'] = []
+            # Добавяме една initial стойност за празната форма
+            kwargs['initial'].append({'order': next_order})
+        else:
+            qs = qs.none()
         kwargs["queryset"] = qs
-        super(SublistInlineFormSet, self).__init__(*args, **kwargs)
+        super().__init__(*args, **kwargs)
 
     def clean(self):
         """Make sure there are no duplicated slugs in a TestList"""
@@ -531,10 +629,15 @@ class SublistInlineFormSet(forms.models.BaseInlineFormSet):
 
         if not hasattr(self, "cleaned_data"):
             # something else went wrong already
-            return {}
+            return
 
-        children = [f.instance.child for f in self.forms if hasattr(f.instance, 'child') and not f.cleaned_data.get("DELETE")]  # noqa: E501
-        children_with_child = [child for child in children if child.children.exists()]
+        if not self.instance or not self.instance.pk:
+            return
+
+        children = [f.instance.child for f in self.forms if
+                    hasattr(f.instance, 'child') and f.cleaned_data and not f.cleaned_data.get("DELETE")]
+        children_with_child = [child for child in children if child and child.children.exists()]
+
         if self.instance and self.instance in children:
             raise forms.ValidationError(
                 _("A Test List can not be its own child. Please remove Sublist ID %(sublist_id)d and try again") %
@@ -548,7 +651,8 @@ class SublistInlineFormSet(forms.models.BaseInlineFormSet):
                     "%(test_list_names)s already has(have) a sublist and therefore can't be used as a sublist."
                 ) % {'test_list_names': names}
             )
-        elif self.instance and self.instance.sublist_set.exists() and children:
+
+        if self.instance.sublist_set.exists():
             raise forms.ValidationError(
                 _(
                     "This Test List is a Sublist of Test Lists: %(sublist_name)s"
@@ -556,145 +660,114 @@ class SublistInlineFormSet(forms.models.BaseInlineFormSet):
                 ) % {'sublist_name': ', '.join(self.instance.sublist_set.values_list("parent__name", flat=True))}
             )
 
-        return self.cleaned_data
 
+# def macro_name(obj):
+#     return obj.test.slug
+
+
+class TestListMembershipForm(forms.ModelForm):
+    class Meta:  # <-- ДОБАВЕТЕ ТОВА
+        model = models.TestListMembership
+        fields = '__all__'  # <-- И ТОВА
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Правим test полето незадължително ако формата е празна
+        if 'test' in self.fields:
+            self.fields['test'].required = False
+        # Правим order незадължително
+        if 'order' in self.fields:
+            self.fields['order'].required = False
+
+    def clean_order(self):
+        """Автоматично задава order ако е празно"""
+        order = self.cleaned_data.get('order')
+        if order is None or order == '':
+            # Намираме следващия order номер
+            from django.db.models import Max
+            test_list_id = self.cleaned_data.get('test_list') or (self.instance.test_list_id if self.instance else None)
+            if test_list_id:
+                max_order = models.TestListMembership.objects.filter(
+                    test_list_id=test_list_id.pk if hasattr(test_list_id, 'pk') else test_list_id
+                ).aggregate(Max('order'))['order__max']
+                return (max_order + 1) if max_order is not None else 0
+            return 0
+        return order
+
+    def validate_unique(self):
+        """skip unique validation.
+        The uniqueness of ('test_list','test',) is already independently checked
+        by the formset (looks for duplicate macro names).
+        By making validate_unique here a null function, we eliminate a DB call
+        per test list membership when saving test lists in the admin.
+        """
+        pass  # <-- Добавете pass тук
+
+class SublistForm(forms.ModelForm):
+    class Meta:
+        model = models.Sublist
+        fields = '__all__'
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Правим order полето незадължително
+        if 'order' in self.fields:
+            self.fields['order'].required = False
+
+    def clean_order(self):
+        """Автоматично задава order ако е празно"""
+        order = self.cleaned_data.get('order')
+        if order is None or order == '':
+            # Намираме следващия order номер
+            from django.db.models import Max
+            parent_id = self.cleaned_data.get('parent') or (self.instance.parent_id if self.instance else None)
+            if parent_id:
+                max_order = models.Sublist.objects.filter(
+                    parent_id=parent_id.pk if hasattr(parent_id, 'pk') else parent_id
+                ).aggregate(Max('order'))['order__max']
+                return (max_order + 1) if max_order is not None else 0
+            return 0
+        return order
+
+    def validate_unique(self):
+        """skip unique validation.
+
+        The uniqueness of ('test_list','test',) is already independently checked
+        by the formset (looks for duplicate macro names).
+
+        By making validate_unique here a null function, we eliminate a DB call
+        per test list membership when saving test lists in the admin.
+        """
 
 def macro_name(obj):
     return obj.test.slug
 
+def sublist_macro_name(obj):
+    return obj.child.slug if obj.child else ""
 
-class TestListMembershipForm(forms.ModelForm):
-
-    model = models.TestListMembership
-
-    def validate_unique(self):
-        """skip unique validation.
-
-        The uniqueness of ('test_list','test',) is already independently checked
-        by the formset (looks for duplicate macro names).
-
-        By making validate_unique here a null function, we eliminate a DB call
-        per test list membership when saving test lists in the admin.
-        """
-
-
-class SublistForm(forms.ModelForm):
-
-    model = models.Sublist
-
-    def validate_unique(self):
-        """skip unique validation.
-
-        The uniqueness of ('test_list','test',) is already independently checked
-        by the formset (looks for duplicate macro names).
-
-        By making validate_unique here a null function, we eliminate a DB call
-        per test list membership when saving test lists in the admin.
-        """
-
-
-class TestListMembershipInline(DynamicRawIDMixin, admin.TabularInline):
-
+class TestListMembershipInline(admin.TabularInline):
     model = models.TestListMembership
     formset = TestListMembershipInlineFormSet
     form = TestListMembershipForm
-    extra = 5
-    template = "admin/qa/testlistmembership/edit_inline/tabular.html"
+    fields = ['test', macro_name, 'order']
+    autocomplete_fields = ['test']
+    min_num = 0
+    validate_min = False
+    extra = 1
     readonly_fields = (macro_name,)
-    dynamic_raw_id_fields = ("test",)
-
-    def label_for_value(self, value):  # TODO: is this called ever?
-        try:
-            name = self.test_names[value]
-            return '&nbsp;<strong>%s</strong>' % escape(Truncator(name).words(14, truncate='...'))
-        except (ValueError, KeyError):
-            return ''
-
-    def formfield_for_foreignkey(self, db_field, request=None, **kwargs):
-        # copied from django.contrib.admin.wigets (and dynamic_raw_id admin.py)
-        # so we can override the label_for_value function for the test raw id widget
-        db = kwargs.get('using')
-        if db_field.name == "test":
-            rel = db_field.remote_field if VERSION[0] == 2 else db_field.rel
-            widget = DynamicRawIDWidget(rel, self.admin_site)
-            widget.label_for_value = self.label_for_value
-            kwargs['widget'] = widget
-            return db_field.formfield(**kwargs)
-        elif db_field.name in self.dynamic_raw_id_fields:
-            rel = db_field.remote_field if VERSION[0] == 2 else db_field.rel
-            kwargs['widget'] = DynamicRawIDWidget(rel, self.admin_site)
-            return db_field.formfield(**kwargs)
-        elif db_field.name in self.raw_id_fields:
-            kwargs['widget'] = widgets.ForeignKeyRawIdWidget(db_field.rel,
-                                                             self.admin_site, using=db)
-        elif db_field.name in self.radio_fields:
-            kwargs['widget'] = widgets.AdminRadioSelect(attrs={
-                'class': options.get_ul_class(self.radio_fields[db_field.name]),
-            })
-            kwargs['empty_label'] = db_field.blank and _('None') or None
-        return db_field.formfield(**kwargs)
-
-    def get_formset(self, request, obj=None, **kwargs):
-        # hacky method for getting test names so they don't need to be looked up again
-        # in the label_for_value in contrib/admin/widgets.py
-        if obj:
-            self.test_names = dict(obj.tests.values_list("pk", "name"))
-        else:
-            self.test_names = {}
-        return super(TestListMembershipInline, self).get_formset(request, obj, **kwargs)
 
 
-class SublistInline(DynamicRawIDMixin, admin.TabularInline):
-
+class SublistInline(admin.TabularInline):
     model = models.Sublist
     fk_name = "parent"
     formset = SublistInlineFormSet
     form = SublistForm
+    fields = ['child', sublist_macro_name, 'order']
+    autocomplete_fields = ['child']
+    readonly_fields = (sublist_macro_name,)
+    validate_min = False
     extra = 1
-    template = "admin/qa/testlistmembership/edit_inline/tabular.html"
-    dynamic_raw_id_fields = ("child",)
-
-    def label_for_value(self, value):  # TODO: Is this called ever?
-        try:
-            name = self.test_list_names[value]
-            return '&nbsp;<strong>%s</strong>' % escape(Truncator(name).words(14, truncate='...'))
-        except (ValueError, KeyError):
-            return ''
-
-    def formfield_for_foreignkey(self, db_field, request=None, **kwargs):
-        # copied from django.contrib.admin.wigets so we can override the label_for_value function
-        # for the test raw id widget
-        db = kwargs.get('using')
-        if db_field.name == "child":
-            rel = db_field.remote_field if VERSION[0] == 2 else db_field.rel
-            widget = DynamicRawIDWidget(rel, self.admin_site)
-            widget.label_for_value = self.label_for_value
-            kwargs['widget'] = widget
-            return db_field.formfield(**kwargs)
-
-        elif db_field.name in self.dynamic_raw_id_fields:
-            rel = db_field.remote_field if VERSION[0] == 2 else db_field.rel
-            kwargs['widget'] = DynamicRawIDWidget(rel, self.admin_site)
-            return db_field.formfield(**kwargs)
-
-        elif db_field.name in self.raw_id_fields:
-            kwargs['widget'] = widgets.ForeignKeyRawIdWidget(db_field.rel,
-                                                             self.admin_site, using=db)
-        elif db_field.name in self.radio_fields:
-            kwargs['widget'] = widgets.AdminRadioSelect(attrs={
-                'class': options.get_ul_class(self.radio_fields[db_field.name]),
-            })
-            kwargs['empty_label'] = db_field.blank and _('None') or None
-        return db_field.formfield(**kwargs)
-
-    def get_formset(self, request, obj=None, **kwargs):
-        # hacky method for getting test names so they don't need to be looked up again
-        # in the label_for_value in contrib/admin/widgets.py
-        if obj:
-            self.test_list_names = dict(obj.sublist_set.values_list("pk", "child__name"))
-        else:
-            self.test_list_names = {}
-        return super(SublistInline, self).get_formset(request, obj, **kwargs)
+    min_num = 0
 
 
 class ActiveTestListFilter(admin.SimpleListFilter):
@@ -714,6 +787,7 @@ class ActiveTestListFilter(admin.SimpleListFilter):
         )
 
     def queryset(self, request, qs):
+
         active_tl_ids = models.get_utc_tl_ids(active=True)
         active_sub_tl_ids = list(models.TestList.objects.filter(
             id__in=active_tl_ids, children__isnull=False
@@ -797,18 +871,21 @@ class FrequencyTestListFilter(admin.SimpleListFilter):
         return qs
 
 
-class TestListAdmin(AdminViews, SaveUserMixin, SaveInlineAttachmentUserMixin, BaseQATrackAdmin):
+class TestListAdmin(SaveUserMixin, SaveInlineAttachmentUserMixin, BaseQATrackAdmin):
 
-    admin_views = (
-        (_l("Export Test Pack"), 'export_testpack'),
-        (_l("Import Test Pack"), 'import_testpack'),
-    )
 
+    def changelist_view(self, request, extra_context=None):
+        extra_context = extra_context or {}
+        extra_context['custom_buttons'] = format_html(
+            '<a class="button" href="{}">Export Test Pack</a>&nbsp;'
+            '<a class="button" href="{}">Import Test Pack</a>',
+            reverse('qa_export_testpack'),
+            reverse('qa_import_testpack'),
+        )
+        return super().changelist_view(request, extra_context=extra_context)
     prepopulated_fields = {'slug': ('name',)}
     search_fields = ("name", "description", "slug", "sublist__parent__name", "sublist__child__name")
     readonly_fields = ("id",)
-
-    filter_horizontal = ("tests",)
 
     actions = ['export_test_lists']
     list_display = (
@@ -847,7 +924,7 @@ class TestListAdmin(AdminViews, SaveUserMixin, SaveInlineAttachmentUserMixin, Ba
             'jquery/js/jquery.min.js',
             "js/jquery-ui.init.js",
             "js/jquery-ui.min.js",
-            "js/m2m_drag_admin_testlist.js",
+            # "js/m2m_drag_admin_testlist.js",  # Disabled - conflicts with custom card template
             "js/admin_description_editor.js",
             "ace/ace.js",
         )
@@ -889,6 +966,64 @@ class TestListAdmin(AdminViews, SaveUserMixin, SaveInlineAttachmentUserMixin, Ba
         )
         return html_links
 
+    def changeform_view(self, request, object_id=None, form_url='', extra_context=None):
+        logger.error("=" * 50)
+        logger.error(f"CHANGEFORM_VIEW: method={request.method}, object_id={object_id}")
+
+        if request.method == 'POST':
+            logger.error("POST DATA RECEIVED!")
+
+            # Log testlistmembership data
+            test_keys = [k for k in request.POST.keys() if 'testlistmembership' in k and 'test' in k]
+            logger.error(f"TestListMembership fields found: {test_keys}")
+            for key in test_keys:
+                logger.error(f"  {key} = {request.POST.get(key)}")
+
+            # Get the response
+            response = super().changeform_view(request, object_id, form_url, extra_context)
+
+            # Check for errors in the context
+            if hasattr(response, 'context_data'):
+                context = response.context_data
+
+                # Check main form
+                if 'adminform' in context:
+                    form = context['adminform'].form
+                    logger.error(f"Form is_valid: {form.is_valid()}")
+                    if not form.is_valid():
+                        logger.error(f"FORM ERRORS: {form.errors}")
+                        logger.error(f"FORM NON-FIELD ERRORS: {form.non_field_errors()}")
+
+                # Check inline formsets
+                if 'inline_admin_formsets' in context:
+                    for inline in context['inline_admin_formsets']:
+                        logger.error(f"INLINE: {inline.opts.verbose_name}")
+                        logger.error(f"  is_valid: {inline.formset.is_valid()}")
+                        logger.error(f"  total forms: {inline.formset.total_form_count()}")
+                        if not inline.formset.is_valid():
+                            logger.error(f"  ERRORS: {inline.formset.errors}")
+                            for i, form in enumerate(inline.formset.forms):
+                                if form.errors:
+                                    logger.error(f"    Form {i}: {form.errors}")
+            else:
+                # Success - check what was saved
+                logger.error("FORM SAVED SUCCESSFULLY (redirect response)")
+                if object_id:
+                    from qatrack.qa import models
+                    tl = models.TestList.objects.get(pk=object_id)
+                    memberships = tl.testlistmembership_set.all()
+                    logger.error(f"TestList {object_id} now has {memberships.count()} test memberships")
+                    for m in memberships:
+                        logger.error(f"  - Test {m.test_id}: {m.test}")
+
+            logger.error(f"Response type: {type(response)}")
+            logger.error(f"Response status: {getattr(response, 'status_code', 'N/A')}")
+            logger.error("=" * 50)
+            return response
+
+        return super().changeform_view(request, object_id, form_url, extra_context)
+
+
 
 class TestForm(forms.ModelForm):
 
@@ -900,10 +1035,15 @@ class TestForm(forms.ModelForm):
         """if test already has some history don't allow for the test type to be changed"""
 
         cleaned_data = super().clean()
+        if not self.instance.pk:
+            return cleaned_data
 
         test_type = cleaned_data.get("type")
         user_changing_type = self.instance.type != test_type
-        has_history = models.TestInstance.objects.filter(unit_test_info__test=self.instance).exists()
+        if self.instance.pk:
+            has_history = models.TestInstance.objects.filter(unit_test_info__test=self.instance).exists()
+        else:
+            has_history = False  # или None, или пропусни проверката
         if user_changing_type and has_history and not models.Test.allow_type_transition(self.instance.type, test_type):
             msg = _(
                 "You can't change the test type from %(old_test_type)s to %(new_test_type)s for a test that "
@@ -1210,23 +1350,13 @@ class UnitTestCollectionForm(forms.ModelForm):
         freq.empty_label = _("Ad Hoc (Unscheduled)")
 
     def _clean_readonly(self, f):
+        # Връщаме оригиналната стойност ако полето е readonly
+        if self.instance.pk and hasattr(self.instance, f):
+            return getattr(self.instance, f)
+
         data = self.cleaned_data.get(f, None)
         if f == "unit" and data:
             data = Unit.objects.get(pk=data)
-
-        if self.instance.pk and f in self.changed_data:
-            if f == "object_id":
-                orig = str(self.instance.tests_object)
-            else:
-                orig = getattr(self.instance, f)
-            err_msg = _(
-                "To prevent data loss, you can not change the Unit, TestList or TestListCycle "
-                "of a UnitTestCollection after it has been created. The original value was: %(object_id)s"
-            ) % {
-                'object_id': orig
-            }
-            self.add_error(f, err_msg)
-
         return data
 
     def clean_content_type(self):
@@ -1257,7 +1387,7 @@ class UnitTestCollectionAdmin(BaseQATrackAdmin):
 
     class Media:
         js = (
-            'jquery/js/jquery.min.js',
+            # 'jquery/js/jquery.min.js',
             "js/jquery-ui.init.js",
             "js/jquery-ui.min.js",
             "js/select2.min.js",
@@ -1275,7 +1405,7 @@ class UnitTestCollectionAdmin(BaseQATrackAdmin):
     get_content_type.admin_order_field = "content_type__model"
 
 
-class TestListCycleMembershipInline(DynamicRawIDMixin, admin.TabularInline):
+class TestListCycleMembershipInline(DynamicRawIDMixin, admin.StackedInline):
 
     model = models.TestListCycleMembership
     dynamic_raw_id_fields = ("test_list",)
@@ -1360,8 +1490,8 @@ class FrequencyAdmin(BaseQATrackAdmin):
     class Media:
         js = (
             'admin/js/jquery.init.js',
-            'jquery/js/jquery.min.js',
-            "js/jquery-ui.min.js",
+            # 'jquery/js/jquery.min.js',
+            # "js/jquery-ui.min.js",
             "moment/js/moment.min.js",
             "moment/js/moment-timezone-with-data.min.js",
             "rrule/js/rrule-tz.min.js",
@@ -1405,7 +1535,7 @@ class StatusAdmin(BaseQATrackAdmin):
     class Media:
         js = (
             'admin/js/jquery.init.js',
-            "jquery/js/jquery.min.js",
+            # "jquery/js/jquery.min.js",
             "colorpicker/js/bootstrap-colorpicker.min.js",
             "qatrack_core/js/admin_colourpicker.js",
 
@@ -1522,8 +1652,8 @@ class ToleranceAdmin(BasicSaveUserAdmin):
     class Media:
         js = (
             "admin/js/jquery.init.js",
-            'jquery/js/jquery.min.js',
-            "js/tolerance_admin.js",
+            # 'jquery/js/jquery.min.js',
+            # "js/tolerance_admin.js",
         )
 
     def get_queryset(self, *args, **kwargs):

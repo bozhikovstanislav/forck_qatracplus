@@ -11,6 +11,8 @@ import sys
 
 import matplotlib
 
+from . import genericdropdown
+
 matplotlib.use("Agg")
 
 # -----------------------------------------------------------------------------
@@ -30,7 +32,7 @@ PROJECT_ROOT = os.path.abspath(os.path.dirname(__file__))
 
 LOG_ROOT = os.path.join(PROJECT_ROOT, "..", "logs")
 
-VERSION = "3.1.1.3"
+VERSION = "4.0.0.0"
 BUG_REPORT_URL = "https://github.com/qatrackplus/qatrackplus/issues/new"
 FEATURE_REQUEST_URL = BUG_REPORT_URL
 
@@ -38,12 +40,15 @@ FEATURE_REQUEST_URL = BUG_REPORT_URL
 WSGI_APPLICATION = 'qatrack.wsgi.application'
 
 # Make this unique, and don't share it with anybody.
-SECRET_KEY = '78kj_s=rqh46bsv10eb-)uyy02kr35jy19pp*7u$4-te=x0^86'
+SECRET_KEY = 'm*m2fm)pek#un96uo%diy^*vbnsiw8-r$*#12nlvqq&qu59p0f'
 ROOT_URLCONF = 'qatrack.urls'
+
+DATA_UPLOAD_MAX_MEMORY_SIZE = 200 * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 200 * 1024 * 1024
 
 SITE_ID = 1
 SITE_NAME = "QATrack+"
-
+CHROME_PATH = '/usr/bin/chromium'
 # -----------------------------------------------------------------------------
 # Database settings
 
@@ -122,7 +127,7 @@ DEFAULT_WARNING_MESSAGE = "Do not treat"
 
 #  Absolute filesystem path to the directory that will hold user-uploaded files.
 # Example: "/home/media/media.lawrence.com/media/"
-MEDIA_ROOT = os.path.join(PROJECT_ROOT, "media")
+MEDIA_ROOT = '/mnt/media/'
 
 UPLOAD_PATH = "uploads"
 TMP_UPLOAD_PATH = os.path.join(UPLOAD_PATH, "tmp")
@@ -167,7 +172,9 @@ if not os.path.isfile(SITE_SPECIFIC_CSS_PATH):
     with open(SITE_SPECIFIC_CSS_PATH, 'w') as f:
         f.write("/* You can place any site specific css in this file*/\n")
 
+SELENIUM_CHROME_PATH = '/usr/local/bin/chromedriver'
 
+CHROME_PATH = '/usr/bin/google-chrome'
 # ------------------------------------------------------------------------------
 # Middleware
 MIDDLEWARE = [
@@ -186,6 +193,7 @@ LOGIN_EXEMPT_URLS = [r"^favicon.ico$", r"^accounts/", r"api/*", r"^oauth2/*"]
 ACCOUNT_ACTIVATION_DAYS = 7
 LOGIN_REDIRECT_URL = '/qc/unit/'
 LOGIN_URL = "/accounts/login/"
+LOGOUT_REDIRECT_URL = "/accounts/login/"
 
 TEMPLATES = [
     {
@@ -221,9 +229,15 @@ FIXTURE_DIRS = (
     'fixtures/defaults/qa',
     'fixtures/defaults/units',
 )
-
+DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # ------------------------------------------------------------------------------
 INSTALLED_APPS = [
+    'qatrack.qa',
+    'dal',
+    'dal_select2',
+    'dynamic_raw_id',
+    'widget_tweaks',
+    "jazzmin",
     'django.contrib.admin',
     'django.contrib.contenttypes',
     'django.contrib.auth',
@@ -233,7 +247,6 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'django.contrib.humanize',
     'django_extensions',
-    'django_q',
     'django_comments',
     'formtools',
     'django_filters',
@@ -241,16 +254,13 @@ INSTALLED_APPS = [
     'rest_framework_filters',
     'rest_framework.authtoken',
     'listable',
-    'genericdropdown',
+    'qatrack.genericdropdown',
     'recurrence',
-    'widget_tweaks',
-    'dynamic_raw_id',
     'mptt',
     'django_mptt_admin',
     'qatrack.cache',
     'qatrack.accounts',
     'qatrack.units',
-    'qatrack.qa',
     'qatrack.qatrack_core',
     'qatrack.notifications',
     'qatrack.contacts',
@@ -260,10 +270,16 @@ INSTALLED_APPS = [
     'qatrack.faults',
     'qatrack.attachments',
     'qatrack.reports',
-    'admin_views',
+    'django_celery_results',
+    'django_celery_beat',
 ]
-
-
+CELERY_TASK_ALWAYS_EAGER = True
+CELERY_BROKER_URL = 'redis://localhost:6379/0'
+CELERY_RESULT_BACKEND = 'django-db'  # или 'redis://localhost:6379/1'
+CELERY_ACCEPT_CONTENT = ['json']
+CELERY_TASK_SERIALIZER = 'json'
+CELERY_RESULT_SERIALIZER = 'json'
+CELERY_TIMEZONE = TIME_ZONE
 # ----------------------------------------------------------------------------
 # API settings
 
@@ -338,6 +354,13 @@ SESSION_EXPIRE_AT_BROWSER_CLOSE = False
 
 CSRF_COOKIE_NAME = 'csrftoken'
 
+# Add Traefik's IP to TRUSTED_PROXIES
+USE_X_FORWARDED_HOST = True
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+# Allow trusted proxy IPs
+TRUSTED_PROXIES = ['192.168.123.167','192.168.123.129']  # Replace with Traefik's >
+
 
 # needs to be set to True when running behind reverse proxy (normal deploy)
 # set to False when not running behind reverse proxy
@@ -345,6 +368,11 @@ CSRF_COOKIE_NAME = 'csrftoken'
 USE_X_FORWARDED_HOST = False
 HTTP_OR_HTTPS = "http"
 
+JAZZMIN_SETTINGS = {
+    # ... други настройки ...
+    #"custom_css": "qa/css/custom.css",
+    #"custom_js":  "qa/js/custom.js",
+}
 # -----------------------------------------------------------------------------
 # Email and notification settings
 EMAIL_NOTIFICATION_USER = None
@@ -498,11 +526,11 @@ LOGGING = {
             'backupCount': 26,  # how many backup file to keep, 10 days
             'formatter': 'verbose',
         },
-        'django-q': {
+        'celery': {
             'level': 'INFO',
             'class': 'concurrent_log_handler.ConcurrentRotatingFileHandler',
-            'filename': os.path.join(LOG_ROOT, "django-q.log"),
-            'backupCount': 26,  # how many backup file to keep, 10 days
+            'filename': os.path.join(LOG_ROOT, "celery.log"),
+            'backupCount': 26,
             'formatter': 'verbose',
         },
         'auth': {
@@ -555,9 +583,9 @@ LOGGING = {
             'level': 'DEBUG',
             'propagate': True,
         },
-        'django-q': {
-            'handlers': ['console', 'django-q'],
-            'level': 'DEBUG',
+        'celery': {
+            'handlers': ['console', 'celery'],
+            'level': 'INFO',
             'propagate': True,
         },
         'auth.QATrackAccountBackend': {
